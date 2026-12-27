@@ -1,0 +1,1252 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>단어 암기 플래시카드</title>
+  <script src="https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.js"></script>
+  <style>
+    :root {
+      --bg: #eef7ff;
+      --surface: #ffffff;
+      --surface-soft: #f5faff;
+      --ink: #0f2942;
+      --muted: #52718e;
+      --primary: #0ea5e9;
+      --primary-dark: #0284c7;
+      --primary-soft: #e0f2fe;
+      --border: #bae6fd;
+      --ok: #059669;
+      --warn: #dc2626;
+      --shadow: 0 12px 30px rgba(2, 132, 199, 0.12);
+    }
+
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Noto Sans KR", sans-serif;
+      background: linear-gradient(180deg, #e0f2fe 0%, var(--bg) 45%, #f8fcff 100%);
+      color: var(--ink);
+      min-height: 100vh;
+    }
+
+    button, input, select, textarea {
+      font: inherit;
+      color: inherit;
+    }
+
+    .app-shell {
+      max-width: 900px;
+      margin: 0 auto;
+      padding: 20px 16px 48px;
+    }
+
+    .card-panel {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 20px;
+      box-shadow: var(--shadow);
+      padding: 20px;
+    }
+
+    .header {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      align-items: center;
+      gap: 12px;
+      margin-bottom: 16px;
+    }
+
+    .brand-title {
+      margin: 0;
+      font-size: 1.5rem;
+      font-weight: 800;
+      color: var(--ink);
+    }
+
+    .brand-sub {
+      margin: 4px 0 0;
+      font-size: 0.9rem;
+      color: var(--muted);
+    }
+
+    .user-badge {
+      background: var(--primary-soft);
+      color: var(--primary-dark);
+      border: 1px solid var(--border);
+      padding: 6px 12px;
+      border-radius: 999px;
+      font-weight: 700;
+      font-size: 0.88rem;
+    }
+
+    .toolbar {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      margin-bottom: 14px;
+    }
+
+    .btn {
+      border: 1px solid var(--border);
+      background: var(--surface-soft);
+      color: var(--ink);
+      padding: 10px 14px;
+      border-radius: 12px;
+      font-weight: 700;
+      cursor: pointer;
+      transition: transform 0.12s ease, background 0.15s ease;
+    }
+
+    .btn:hover { background: var(--primary-soft); }
+    .btn:active { transform: scale(0.98); }
+
+    .btn-primary {
+      background: var(--primary);
+      border-color: var(--primary);
+      color: #fff;
+    }
+    .btn-primary:hover { background: var(--primary-dark); }
+
+    .btn-danger {
+      background: #fef2f2;
+      border-color: #fecaca;
+      color: var(--warn);
+    }
+
+    .filter-box {
+      background: var(--surface-soft);
+      border: 1px solid var(--border);
+      border-radius: 16px;
+      padding: 14px;
+      margin-bottom: 14px;
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      align-items: center;
+    }
+
+    .chip {
+      border: 1px solid var(--border);
+      background: #fff;
+      color: var(--primary-dark);
+      padding: 7px 12px;
+      border-radius: 999px;
+      font-weight: 700;
+      font-size: 0.86rem;
+      cursor: pointer;
+    }
+    .chip.active {
+      background: var(--primary);
+      color: #fff;
+      border-color: var(--primary);
+    }
+
+    .stats {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 10px;
+      margin-bottom: 16px;
+    }
+
+    .stat-card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 16px;
+      padding: 14px;
+      text-align: center;
+    }
+    .stat-label { font-size: 0.82rem; color: var(--muted); font-weight: 700; }
+    .stat-val { font-size: 1.7rem; font-weight: 800; margin-top: 4px; color: var(--primary-dark); }
+    .stat-val.ok { color: var(--ok); }
+    .stat-val.warn { color: var(--warn); }
+
+    /* 3D Flashcard */
+    .stage {
+      perspective: 1200px;
+      margin-bottom: 14px;
+    }
+
+    .flashcard-3d {
+      position: relative;
+      min-height: 250px;
+      transform-style: preserve-3d;
+      transition: transform 0.45s cubic-bezier(0.22, 1, 0.36, 1);
+      cursor: pointer;
+    }
+    .flashcard-3d.is-flipped { transform: rotateY(180deg); }
+
+    .face {
+      position: relative;
+      min-height: 250px;
+      backface-visibility: hidden;
+      background: var(--surface);
+      border: 2px solid var(--border);
+      border-radius: 22px;
+      padding: 28px 20px;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      text-align: center;
+      box-shadow: var(--shadow);
+    }
+
+    .face-back {
+      position: absolute;
+      inset: 0;
+      transform: rotateY(180deg);
+      background: #f0f9ff;
+    }
+
+    .day-tag {
+      background: var(--primary-soft);
+      color: var(--primary-dark);
+      padding: 4px 12px;
+      border-radius: 999px;
+      font-size: 0.82rem;
+      font-weight: 800;
+      margin-bottom: 12px;
+    }
+
+    .word-main {
+      font-size: clamp(2rem, 6vw, 3rem);
+      font-weight: 900;
+      letter-spacing: -0.02em;
+    }
+
+    .hint {
+      margin-top: 12px;
+      font-size: 0.9rem;
+      color: var(--muted);
+    }
+
+    .answer-row {
+      display: flex;
+      gap: 8px;
+      margin-bottom: 10px;
+    }
+
+    .input {
+      flex: 1;
+      border: 1.5px solid var(--border);
+      border-radius: 12px;
+      padding: 12px 14px;
+      background: #fff;
+      outline: none;
+    }
+    .input:focus { border-color: var(--primary); }
+
+    .feedback {
+      min-height: 24px;
+      font-weight: 700;
+      margin-bottom: 10px;
+    }
+    .feedback.ok { color: var(--ok); }
+    .feedback.warn { color: var(--warn); }
+
+    /* Auth Gate */
+    .auth-gate {
+      position: fixed;
+      inset: 0;
+      z-index: 50;
+      background: linear-gradient(180deg, #bae6fd 0%, #eef7ff 100%);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 18px;
+    }
+    .auth-gate.is-hidden { display: none; }
+
+    .auth-box {
+      width: 100%;
+      max-width: 420px;
+      background: #fff;
+      border: 1px solid var(--border);
+      border-radius: 24px;
+      padding: 28px 24px;
+      box-shadow: var(--shadow);
+    }
+
+    .field { margin-bottom: 14px; }
+    .field label { display: block; font-size: 0.88rem; font-weight: 700; margin-bottom: 6px; }
+    .field input { width: 100%; }
+
+    /* Modals */
+    .modal {
+      position: fixed;
+      inset: 0;
+      z-index: 60;
+      background: rgba(15, 41, 66, 0.45);
+      display: none;
+      align-items: center;
+      justify-content: center;
+      padding: 16px;
+    }
+    .modal.is-open { display: flex; }
+
+    .modal-card {
+      width: 100%;
+      max-width: 760px;
+      max-height: 88vh;
+      overflow: auto;
+      background: #fff;
+      border-radius: 22px;
+      border: 1px solid var(--border);
+      padding: 22px;
+      box-shadow: var(--shadow);
+    }
+
+    .photo-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(130px, 1fr));
+      gap: 10px;
+      margin: 12px 0;
+    }
+    .photo-item {
+      position: relative;
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      overflow: hidden;
+      background: var(--surface-soft);
+    }
+    .photo-item canvas, .photo-item img {
+      width: 100%;
+      height: 120px;
+      object-fit: cover;
+      display: block;
+    }
+
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      margin-top: 10px;
+      font-size: 0.9rem;
+    }
+    th, td {
+      border-bottom: 1px solid var(--border);
+      padding: 8px 6px;
+      text-align: left;
+    }
+    td input, td select {
+      width: 100%;
+      padding: 6px 8px;
+      border: 1px solid var(--border);
+      border-radius: 8px;
+    }
+
+    footer {
+      margin-top: 28px;
+      text-align: center;
+      color: var(--muted);
+      font-size: 0.85rem;
+    }
+  </style>
+</head>
+<body>
+  <section id="authGate" class="auth-gate" aria-label="로그인 화면">
+    <div class="auth-box">
+      <h1 class="brand-title">단어 암기 플래시카드</h1>
+      <p class="brand-sub">계정별 개인 암기도우미 · 제작자 :예령</p>
+      <div class="field" style="margin-top: 18px;">
+        <label for="authId">아이디</label>
+        <input id="authId" class="input" type="text" placeholder="예: 예령" autocomplete="username" />
+      </div>
+      <div class="field">
+        <label for="authPin">비밀번호 (숫자 4자리)</label>
+        <input id="authPin" class="input" type="password" inputmode="numeric" maxlength="4" placeholder="0000" autocomplete="current-password" />
+      </div>
+      <div id="authMsg" class="feedback warn"></div>
+      <div class="toolbar" style="margin-bottom: 0;">
+        <button id="authSubmitBtn" class="btn btn-primary" type="button" style="flex: 1;">로그인 / 시작하기</button>
+      </div>
+      <p class="hint" style="margin-top: 12px;">
+        처음 방문한 아이디는 입력한 4자리 PIN으로 새 계정이 만들어집니다. 데이터는 각 브라우저의 로컬 저장소에 분리 보관됩니다.
+      </p>
+    </div>
+  </section>
+
+  <main id="mainApp" class="app-shell" inert>
+    <div class="card-panel">
+      <header class="header">
+        <div>
+          <h1 class="brand-title">단어 암기 플래시카드</h1>
+          <p class="brand-sub">형광펜 단어 암기 · 제작자 :예령</p>
+        </div>
+        <span id="currentUserBadge" class="user-badge">-</span>
+      </header>
+
+      <div class="toolbar">
+        <button id="openOcrBtn" class="btn btn-primary" type="button">사진으로 카드 만들기</button>
+        <button id="openManageBtn" class="btn" type="button">단어 관리</button>
+        <button id="logoutBtn" class="btn" type="button">로그아웃 / 전환</button>
+      </div>
+
+      <div class="filter-box">
+        <button class="chip active" data-day="ALL" type="button">전체 DAY</button>
+        <button class="chip" data-day="DAY 21" data-seed-only="true" type="button">DAY 21</button>
+        <button class="chip" data-day="DAY 22" data-seed-only="true" type="button">DAY 22</button>
+        <button class="chip" data-day="DAY 23" data-seed-only="true" type="button">DAY 23</button>
+        <button class="chip" data-day="DAY 24" data-seed-only="true" type="button">DAY 24</button>
+        <button class="chip" data-day="DAY 25" data-seed-only="true" type="button">DAY 25</button>
+        <button class="chip" data-day="CUSTOM" type="button">CUSTOM</button>
+        <button id="resetSessionBtn" class="btn" type="button" style="margin-left: auto;">세션 초기화</button>
+      </div>
+
+      <div class="stats">
+        <div class="stat-card">
+          <div class="stat-label">남은 카드</div>
+          <div id="statRemaining" class="stat-val">0</div>
+        </div>
+        <div class="stat-card">
+          <div class="stat-label">이번 세션 완료</div>
+          <div id="statCompleted" class="stat-val ok">0</div>
+        </div>
+        <div class="stat-card">
+          <div class="stat-label">오답 재도전 횟수</div>
+          <div id="statRetry" class="stat-val warn">0</div>
+        </div>
+      </div>
+
+      <div class="stage">
+        <div id="card3d" class="flashcard-3d" role="button" tabindex="0" aria-label="카드 뒤집기">
+          <div class="face face-front">
+            <span id="cardDay" class="day-tag">DAY 21</span>
+            <div id="cardFront" class="word-main">단어가 없습니다</div>
+            <div class="hint">한국어 뜻을 입력하고 Enter를 누르세요 · R: 뒤집기</div>
+          </div>
+          <div class="face face-back">
+            <span id="cardDayBack" class="day-tag">DAY 21</span>
+            <div id="cardBack" class="word-main">-</div>
+            <div id="cardFrontSub" class="hint">-</div>
+          </div>
+        </div>
+      </div>
+
+      <div class="answer-row">
+        <input id="answerInput" class="input" type="text" placeholder="" autocomplete="off" />
+        <button id="checkBtn" class="btn btn-primary" type="button">확인</button>
+      </div>
+      <div id="feedbackMsg" class="feedback"></div>
+
+      <div class="toolbar" style="margin-bottom: 0;">
+        <button id="unknownBtn" class="btn btn-danger" type="button">모르겠어요 / 넘기기</button>
+        <button id="flipBtn" class="btn" type="button">뒤집기 (R)</button>
+        <button id="nextBtn" class="btn btn-primary" type="button" style="margin-left: auto;">다음 카드</button>
+      </div>
+    </div>
+
+    <footer>단어 암기 플래시카드 · 제작자 :예령</footer>
+  </main>
+
+  <div id="ocrModal" class="modal" role="dialog" aria-modal="true" aria-labelledby="ocrTitle">
+    <div class="modal-card">
+      <div class="header">
+        <h2 id="ocrTitle" style="margin: 0;">사진으로 카드 만들기 (최대 5장)</h2>
+        <button class="btn" type="button" data-close-modal="ocrModal">닫기</button>
+      </div>
+      <p class="brand-sub">단어장 사진을 최대 5장까지 선택하면 연한 형광펜 미리보기와 전체 OCR 폴백으로 단어를 추출합니다.</p>
+      <div class="toolbar" style="margin-top: 10px;">
+        <input id="photoInput" type="file" accept="image/*" multiple />
+        <button id="runOcrBtn" class="btn btn-primary" type="button">형광펜 감지 & OCR 실행</button>
+      </div>
+      <div id="ocrStatus" class="feedback"></div>
+      <div id="photoPreviewGrid" class="photo-grid"></div>
+
+      <table>
+        <thead>
+          <tr>
+            <th style="width: 110px;">DAY</th>
+            <th>영어</th>
+            <th>한국어 뜻</th>
+            <th style="width: 64px;">삭제</th>
+          </tr>
+        </thead>
+        <tbody id="ocrDraftBody"></tbody>
+      </table>
+
+      <div class="toolbar" style="margin-top: 14px; margin-bottom: 0;">
+        <button id="addDraftRowBtn" class="btn" type="button">+ 행 추가</button>
+        <button id="saveOcrAppendBtn" class="btn btn-primary" type="button" style="margin-left: auto;">기존 덱에 추가</button>
+        <button id="saveOcrReplaceBtn" class="btn btn-danger" type="button">현재 덱 덮어쓰기</button>
+      </div>
+    </div>
+  </div>
+
+  <div id="manageModal" class="modal" role="dialog" aria-modal="true" aria-labelledby="manageTitle">
+    <div class="modal-card">
+      <div class="header">
+        <h2 id="manageTitle" style="margin: 0;">단어 관리</h2>
+        <button class="btn" type="button" data-close-modal="manageModal">닫기</button>
+      </div>
+      <div class="toolbar">
+        <button id="addWordRowBtn" class="btn btn-primary" type="button">+ 새 단어 추가</button>
+        <button id="exportJsonBtn" class="btn" type="button">JSON 내보내기</button>
+        <button id="exportCsvBtn" class="btn" type="button">CSV 내보내기</button>
+        <label class="btn" style="margin: 0;">
+          JSON 가져오기 <input id="importJsonInput" type="file" accept=".json,application/json" hidden />
+        </label>
+        <button id="restoreDefaultBtn" class="btn" type="button" style="display: none;">예령 112단어 기본 덱 복원</button>
+      </div>
+      <table>
+        <thead>
+          <tr>
+            <th style="width: 115px;">DAY</th>
+            <th>영어</th>
+            <th>한국어 뜻</th>
+            <th style="width: 64px;">삭제</th>
+          </tr>
+        </thead>
+        <tbody id="manageBody"></tbody>
+      </table>
+      <div class="toolbar" style="margin-top: 14px; margin-bottom: 0;">
+        <button id="saveManageBtn" class="btn btn-primary" type="button" style="margin-left: auto;">변경사항 저장</button>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    (() => {
+      const STORAGE_USERS = "word_flashcard_users_v1";
+      const STORAGE_SESSION = "word_flashcard_active_user_v1";
+      const MAX_PHOTOS = 5;
+
+      const YERYEONG_112_SEED = [
+        ["DAY 21", "assistance", "도움"], ["DAY 21", "cherish", "소중히 여기다"], ["DAY 21", "perish", "죽다, 소멸하다"],
+        ["DAY 21", "donate", "기부하다"], ["DAY 21", "endow", "기부하다"], ["DAY 21", "donor", "기부자"],
+        ["DAY 21", "short cut", "지름길, 쉬운 길"], ["DAY 21", "dead end", "막다른 길"], ["DAY 21", "crossroads", "갈림길"],
+        ["DAY 21", "be dying to", "하고 싶어 죽을 지경이다"], ["DAY 21", "end up", "결국 ~이 되다"], ["DAY 21", "rude", "무례한"],
+        ["DAY 21", "courteous", "정중한"], ["DAY 21", "comment", "말, 발언"], ["DAY 21", "observation", "관찰, 발언"],
+        ["DAY 21", "obvious", "명백한"], ["DAY 21", "plain", "명백한"], ["DAY 21", "conspicuous", "명백한"],
+        ["DAY 21", "explicit", "명백한, 뚜렷한"], ["DAY 21", "fix", "고치다"], ["DAY 21", "mend", "고치다"],
+        ["DAY 21", "correct", "수정하다"], ["DAY 21", "attractive", "매력적인"], ["DAY 21", "inviting", "매력적인"],
+        ["DAY 22", "be linked to", "과 연관되다"], ["DAY 22", "silly", "바보 같은"], ["DAY 22", "pay-off", "이득"],
+        ["DAY 22", "significant", "의미가 있는, 중요한"], ["DAY 22", "of consequence", "중요한"], ["DAY 22", "work out", "을 파악하다"],
+        ["DAY 22", "figure out", "을 파악하다"], ["DAY 22", "make sense of", "을 파악하다"], ["DAY 22", "achieve", "성취하다"],
+        ["DAY 22", "get through", "끝내다, 완수하다"], ["DAY 22", "activate", "활성화하다"], ["DAY 22", "bother", "괴롭히다"],
+        ["DAY 22", "harass", "괴롭히다"], ["DAY 22", "irritate", "괴롭히다, 짜증나게 하다"], ["DAY 22", "shortcoming", "단점"],
+        ["DAY 22", "fault", "단점"], ["DAY 22", "defect", "단점"], ["DAY 22", "drawback", "단점"],
+        ["DAY 22", "distress", "괴로움"], ["DAY 22", "be involved in", "에 참여하다"], ["DAY 22", "draw on", "에 의존하다"],
+        ["DAY 22", "process", "처리하다"],
+        ["DAY 23", "coherently", "논리적으로, 조리있게"], ["DAY 23", "goods", "물건, 제품, 상품"], ["DAY 23", "commodity", "제품, 상품"],
+        ["DAY 23", "rubbish", "쓰레기"], ["DAY 23", "observe", "말하다"], ["DAY 23", "observance", "준수"],
+        ["DAY 23", "look after", "을 관리하다, 돌보다"], ["DAY 23", "care for", "을 관리하다, 돌보다"], ["DAY 23", "keep an eye on", "을 관리하다, 돌보다"],
+        ["DAY 23", "appropriate", "알맞은, 적절한"], ["DAY 23", "complex", "복잡한"], ["DAY 23", "complicated", "복잡한"],
+        ["DAY 23", "relevant", "유의미한, 관련된"], ["DAY 23", "pointless", "무의미한"], ["DAY 23", "fundamental", "기본적인"],
+        ["DAY 23", "drop", "하락하다"], ["DAY 23", "surge", "급등, 급증"], ["DAY 23", "artificial", "인공적인"],
+        ["DAY 23", "consistently", "일관되게"], ["DAY 23", "constantly", "지속적으로"], ["DAY 23", "suffering", "괴로움"],
+        ["DAY 23", "withhold", "주지 않다, 보류하다"],
+        ["DAY 24", "shift", "옮기다, 이동시키다"], ["DAY 24", "manage", "통제하다, 관리하다"], ["DAY 24", "regulate", "통제하다, 조절하다"],
+        ["DAY 24", "restrict", "통제하다"], ["DAY 24", "direct", "통제하다"], ["DAY 24", "govern", "통제하다"],
+        ["DAY 24", "annoyed", "짜증 난"], ["DAY 24", "irritated", "짜증 난"], ["DAY 24", "go through", "겪다"],
+        ["DAY 24", "anxious", "불안한"], ["DAY 24", "assured", "확신하는"], ["DAY 24", "bored", "지루한"],
+        ["DAY 24", "tedious", "지루한"], ["DAY 24", "monotonous", "지루한"], ["DAY 24", "turn to", "에 의존하다"],
+        ["DAY 24", "look to", "에 의존하다"], ["DAY 24", "moist", "촉촉한"], ["DAY 24", "every now and then", "이따금"],
+        ["DAY 24", "keep from", "을 막다"], ["DAY 24", "prohibit", "막다"], ["DAY 24", "hinder", "막다"],
+        ["DAY 24", "take apart", "분해하다"],
+        ["DAY 25", "let in", "을 들여보내다"], ["DAY 25", "spotlight", "주목"], ["DAY 25", "ask for", "요청하다"],
+        ["DAY 25", "invite", "요청하다, 초대하다"], ["DAY 25", "permission", "허락, 허가"], ["DAY 25", "authorization", "허락, 허가"],
+        ["DAY 25", "approval", "허락, 허가"], ["DAY 25", "assent", "허락, 허가"], ["DAY 25", "refusal", "거절"],
+        ["DAY 25", "denial", "거절, 부인"], ["DAY 25", "rising", "증가하는"], ["DAY 25", "concern", "우려, 염려"],
+        ["DAY 25", "unease", "우려, 염려"], ["DAY 25", "correct", "적절한, 올바른"], ["DAY 25", "be made up of", "로 이루어지다"],
+        ["DAY 25", "consist of", "로 이루어지다"], ["DAY 25", "be comprised of", "로 이루어지다"], ["DAY 25", "element", "원소, 요소"],
+        ["DAY 25", "component", "요인, 요소"], ["DAY 25", "stand for", "을 나타내다, 대표하다"], ["DAY 25", "represent", "을 나타내다, 대표하다"],
+        ["DAY 25", "improve", "발전하다"]
+      ].map(([day, en, ko], idx) => ({
+        id: `yeryeong_${idx + 1}`,
+        day,
+        en,
+        ko
+      }));
+
+      const state = {
+        currentUser: null,
+        words: [],
+        dayFilter: "ALL",
+        queue: [],
+        activeCardId: null,
+        activeCardSnapshot: null,
+        pendingRetryCard: null,
+        isFlipped: false,
+        completedCount: 0,
+        retryCount: 0,
+        photoFiles: [],
+        ocrDrafts: []
+      };
+
+      const $ = (id) => document.getElementById(id);
+
+      function safeReadJson(key, fallback) {
+        try {
+          const raw = localStorage.getItem(key);
+          return raw ? JSON.parse(raw) : fallback;
+        } catch {
+          return fallback;
+        }
+      }
+
+      function safeWriteJson(key, value) {
+        try {
+          localStorage.setItem(key, JSON.stringify(value));
+        } catch (err) {
+          console.error("Storage write error:", err);
+        }
+      }
+
+      async function hashPin(userId, pin) {
+        const payload = `${userId}:${pin}:단어암기플래시카드`;
+        try {
+          if (crypto && crypto.subtle) {
+            const buf = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(payload));
+            return Array.from(new Uint8Array(buf)).map((b) => b.toString(16).padStart(2, "0")).join("");
+          }
+        } catch {}
+        let h = 2166136261;
+        for (let i = 0; i < payload.length; i++) {
+          h ^= payload.charCodeAt(i);
+          h = Math.imul(h, 16777619);
+        }
+        return `fb_${(h >>> 0).toString(16)}`;
+      }
+
+      function isYeryeongSeedAccount(userId, pin) {
+        return userId.trim() === "예령" && pin.trim() === "1002";
+      }
+
+      function userWordsKey(userId) {
+        return `word_flashcard_words_${encodeURIComponent(userId)}`;
+      }
+
+      function setModalOpen(modalId, open) {
+        const el = $(modalId);
+        if (!el) return;
+        el.classList.toggle("is-open", open);
+        el.toggleAttribute("inert", !open);
+      }
+
+      function lockApp(locked) {
+        const gate = $("authGate");
+        const main = $("mainApp");
+        gate.classList.toggle("is-hidden", !locked);
+        gate.toggleAttribute("inert", !locked);
+        main.toggleAttribute("inert", locked);
+      }
+
+      function syncDayFilterChips() {
+        const isSeedUser = state.currentUser === "예령";
+        let activeHidden = false;
+        document.querySelectorAll(".chip[data-day]").forEach((btn) => {
+          const seedOnly = btn.dataset.seedOnly === "true";
+          const show = !seedOnly || isSeedUser;
+          btn.style.display = show ? "inline-flex" : "none";
+          if (!show && btn.classList.contains("active")) {
+            activeHidden = true;
+          }
+        });
+        if (activeHidden) {
+          state.dayFilter = "ALL";
+          document.querySelectorAll(".chip[data-day]").forEach((b) => {
+            b.classList.toggle("active", b.dataset.day === "ALL");
+          });
+        }
+      }
+
+      function buildQueue() {
+        syncDayFilterChips();
+        const filtered = state.dayFilter === "ALL"
+          ? [...state.words]
+          : state.words.filter((w) => w.day === state.dayFilter);
+        state.queue = filtered.map((w) => w.id);
+        state.completedCount = 0;
+        state.retryCount = 0;
+        state.pendingRetryCard = null;
+        state.activeCardId = null;
+        state.activeCardSnapshot = null;
+        state.isFlipped = false;
+        ensureActiveCard();
+        renderStudy();
+      }
+
+      function ensureActiveCard() {
+        if (state.activeCardSnapshot && state.activeCardId) return;
+        if (!state.queue.length) {
+          state.activeCardId = null;
+          state.activeCardSnapshot = null;
+          return;
+        }
+        const nextId = state.queue[0];
+        const found = state.words.find((w) => w.id === nextId);
+        if (!found) {
+          state.queue.shift();
+          ensureActiveCard();
+          return;
+        }
+        state.activeCardId = found.id;
+        state.activeCardSnapshot = { ...found };
+        state.isFlipped = false;
+      }
+
+      function renderStudy() {
+        syncDayFilterChips();
+        $("currentUserBadge").textContent = state.currentUser ? `${state.currentUser}님` : "-";
+        $("restoreDefaultBtn").style.display = state.currentUser === "예령" ? "inline-flex" : "none";
+
+        const remaining = state.queue.length + (state.pendingRetryCard ? 1 : 0);
+        $("statRemaining").textContent = String(remaining);
+        $("statCompleted").textContent = String(state.completedCount);
+        $("statRetry").textContent = String(state.retryCount);
+
+        const card3d = $("card3d");
+        card3d.classList.toggle("is-flipped", state.isFlipped);
+
+        const card = state.activeCardSnapshot;
+        if (!card) {
+          $("cardDay").textContent = "EMPTY";
+          $("cardDayBack").textContent = "EMPTY";
+          $("cardFront").textContent = state.words.length === 0 ? "등록된 단어가 0개입니다" : "이 필터의 카드를 모두 완료했어요";
+          $("cardBack").textContent = "사진으로 카드 만들기 또는 단어 관리에서 추가하세요";
+          $("cardFrontSub").textContent = "-";
+          return;
+        }
+        $("cardDay").textContent = card.day;
+        $("cardDayBack").textContent = card.day;
+        $("cardFront").textContent = card.en;
+        $("cardBack").textContent = card.ko;
+        $("cardFrontSub").textContent = card.en;
+      }
+
+      function normalizeKo(s) {
+        return String(s || "").toLowerCase().replace(/[~·(),]/g, " ").replace(/\s+/g, " ").trim();
+      }
+
+      function checkAnswer() {
+        const card = state.activeCardSnapshot;
+        if (!card) return;
+        const raw = $("answerInput").value.trim();
+        if (!raw) {
+          $("feedbackMsg").textContent = "답변을 입력해 주세요.";
+          $("feedbackMsg").className = "feedback warn";
+          return;
+        }
+        const ans = normalizeKo(raw);
+        const candidates = card.ko.split(",").map((p) => normalizeKo(p)).filter(Boolean);
+        const isCorrect = candidates.some((c) => c === ans || (ans.length >= 2 && c.includes(ans)));
+
+        if (isCorrect) {
+          state.queue = state.queue.filter((id) => id !== card.id);
+          state.pendingRetryCard = null;
+          state.activeCardId = null;
+          state.activeCardSnapshot = null;
+          state.completedCount += 1;
+          $("answerInput").value = "";
+          $("feedbackMsg").textContent = "정답입니다!";
+          $("feedbackMsg").className = "feedback ok";
+          ensureActiveCard();
+          renderStudy();
+        } else {
+          state.pendingRetryCard = { ...card };
+          state.isFlipped = true;
+          $("feedbackMsg").textContent = `오답입니다. 뜻: ${card.ko} (다음 카드를 누르면 재도전 큐에 들어갑니다)`;
+          $("feedbackMsg").className = "feedback warn";
+          renderStudy();
+        }
+      }
+
+      function markUnknownAndFlip() {
+        const card = state.activeCardSnapshot;
+        if (!card) return;
+        state.pendingRetryCard = { ...card };
+        state.isFlipped = true;
+        $("feedbackMsg").textContent = `뜻: ${card.ko} · 다음 카드를 누르면 다시 나옵니다.`;
+        $("feedbackMsg").className = "feedback warn";
+        renderStudy();
+      }
+
+      function goNextCard() {
+        if (state.pendingRetryCard) {
+          const retryId = state.pendingRetryCard.id;
+          state.queue = state.queue.filter((id) => id !== retryId);
+          state.queue.push(retryId);
+          state.retryCount += 1;
+          state.pendingRetryCard = null;
+        } else if (state.activeCardId) {
+          const curId = state.activeCardId;
+          state.queue = state.queue.filter((id) => id !== curId);
+          state.queue.push(curId);
+        }
+        state.activeCardId = null;
+        state.activeCardSnapshot = null;
+        state.isFlipped = false;
+        $("answerInput").value = "";
+        $("feedbackMsg").textContent = "";
+        ensureActiveCard();
+        renderStudy();
+      }
+
+      async function handleAuthSubmit() {
+        const userId = $("authId").value.trim();
+        const pin = $("authPin").value.trim();
+        if (!userId) {
+          $("authMsg").textContent = "아이디를 입력해 주세요.";
+          return;
+        }
+        if (!/^\d{4}$/.test(pin)) {
+          $("authMsg").textContent = "비밀번호는 숫자 4자리여야 합니다.";
+          return;
+        }
+
+        const users = safeReadJson(STORAGE_USERS, {});
+        const pinHash = await hashPin(userId, pin);
+
+        if (!users[userId]) {
+          users[userId] = { pinHash, createdAt: Date.now() };
+          safeWriteJson(STORAGE_USERS, users);
+          const seedWords = isYeryeongSeedAccount(userId, pin)
+            ? YERYEONG_112_SEED.map((w) => ({ ...w }))
+            : [];
+          safeWriteJson(userWordsKey(userId), seedWords);
+        } else if (users[userId].pinHash !== pinHash) {
+          $("authMsg").textContent = "비밀번호가 일치하지 않습니다.";
+          return;
+        }
+
+        state.currentUser = userId;
+        safeWriteJson(STORAGE_SESSION, userId);
+
+        let loaded = safeReadJson(userWordsKey(userId), null);
+        if (!Array.isArray(loaded)) {
+          loaded = isYeryeongSeedAccount(userId, pin) ? YERYEONG_112_SEED.map((w) => ({ ...w })) : [];
+          safeWriteJson(userWordsKey(userId), loaded);
+        }
+        state.words = loaded;
+        $("authMsg").textContent = "";
+        $("authPin").value = "";
+        lockApp(false);
+        buildQueue();
+        $("answerInput").focus();
+      }
+
+      function logout() {
+        state.currentUser = null;
+        try { localStorage.removeItem(STORAGE_SESSION); } catch {}
+        lockApp(true);
+        $("authId").focus();
+      }
+
+      function isHighlighterPixel(r, g, b) {
+        const maxC = Math.max(r, g, b);
+        const minC = Math.min(r, g, b);
+        const sat = maxC - minC;
+        if (maxC < 150 || sat < 18) return false;
+
+        const yellow = r >= g && g >= b && (r - b) > 22;
+        const mint = g >= r && g >= b && (g - r) > 12;
+        const pink = r >= b && b >= g && (r - g) > 18;
+        const sky = b >= g && g >= r && (b - r) > 18;
+        return yellow || mint || pink || sky;
+      }
+
+      async function loadImageToCanvas(file, maxSide = 1800, enhanceContrast = false) {
+        const url = URL.createObjectURL(file);
+        try {
+          const img = new Image();
+          img.src = url;
+          await img.decode();
+          const scale = Math.min(1, maxSide / Math.max(img.width || 1, img.height || 1));
+          const w = Math.max(1, Math.round(img.width * scale));
+          const h = Math.max(1, Math.round(img.height * scale));
+          const canvas = document.createElement("canvas");
+          canvas.width = w;
+          canvas.height = h;
+          const ctx = canvas.getContext("2d");
+          ctx.drawImage(img, 0, 0, w, h);
+
+          if (enhanceContrast) {
+            const frame = ctx.getImageData(0, 0, w, h);
+            const d = frame.data;
+            for (let i = 0; i < d.length; i += 4) {
+              const gray = 0.299 * d[i] + 0.587 * d[i + 1] + 0.114 * d[i + 2];
+              const boosted = Math.max(0, Math.min(255, (gray - 128) * 1.45 + 128));
+              d[i] = d[i + 1] = d[i + 2] = boosted;
+            }
+            ctx.putImageData(frame, 0, 0);
+          }
+          return canvas;
+        } finally {
+          URL.revokeObjectURL(url);
+        }
+      }
+
+      async function renderPhotoPreviews() {
+        const grid = $("photoPreviewGrid");
+        grid.innerHTML = "";
+        for (const file of state.photoFiles) {
+          const item = document.createElement("div");
+          item.className = "photo-item";
+          const canvas = document.createElement("canvas");
+          item.appendChild(canvas);
+          grid.appendChild(item);
+
+          try {
+            const srcCanvas = await loadImageToCanvas(file, 360, false);
+            canvas.width = srcCanvas.width;
+            canvas.height = srcCanvas.height;
+            const ctx = canvas.getContext("2d");
+            ctx.drawImage(srcCanvas, 0, 0);
+
+            const frame = ctx.getImageData(0, 0, canvas.width, canvas.height);
+            const d = frame.data;
+            for (let i = 0; i < d.length; i += 4) {
+              if (isHighlighterPixel(d[i], d[i + 1], d[i + 2])) {
+                d[i] = 250; d[i + 1] = 204; d[i + 2] = 21;
+              }
+            }
+            ctx.putImageData(frame, 0, 0);
+          } catch {}
+        }
+      }
+
+      function parseWordsFromOcrText(rawText) {
+        const results = [];
+        const seen = new Set();
+        let currentDay = "CUSTOM";
+
+        const pushPair = (en, ko) => {
+          const cleanEn = String(en || "")
+            .replace(/^\s*(?:day\s*\d+\s*[:.-]?|\d+[.)\]-]?)\s*/i, "")
+            .replace(/[|]/g, " ")
+            .replace(/\s+/g, " ")
+            .trim();
+          const cleanKo = String(ko || "")
+            .replace(/[|]/g, " ")
+            .replace(/\s+/g, " ")
+            .trim();
+          if (!cleanEn || !cleanKo) return;
+          if (!/[A-Za-z]{2,}/.test(cleanEn) || !/[가-힣]/.test(cleanKo)) return;
+          const key = `${cleanEn.toLowerCase()}::${cleanKo}`;
+          if (seen.has(key)) return;
+          seen.add(key);
+          results.push({
+            id: `ocr_${Date.now()}_${results.length}`,
+            day: currentDay,
+            en: cleanEn,
+            ko: cleanKo
+          });
+        };
+
+        const lines = String(rawText || "")
+          .split(/\r?\n/)
+          .map((l) => l.trim())
+          .filter(Boolean);
+
+        let pendingEn = "";
+
+        for (const line of lines) {
+          const dayMatch = line.match(/\bDAY\s*(\d+)\b/i);
+          if (dayMatch) {
+            currentDay = `DAY ${dayMatch[1]}`;
+          }
+
+          const inlineMatch = line.match(
+            /^(?:\d+[.)\]-]?\s*)?([A-Za-z][A-Za-z\s'/-]{0,40}?)\s*(?:[-–—:=·\t]+|\s{2,})\s*([가-힣~·(),\s/!-]{1,60})$/
+          );
+          if (inlineMatch) {
+            pendingEn = "";
+            pushPair(inlineMatch[1], inlineMatch[2]);
+            continue;
+          }
+
+          const singleEnMatch = line.match(/^(?:\d+[.)\]-]?\s*)?([A-Za-z][A-Za-z\s'/-]{1,40})$/);
+          const singleKoMatch = line.match(/^[~·(),\s!-]*([가-힣][가-힣~·(),\s/!-]{0,60})$/);
+
+          if (singleEnMatch && !/^(day\s*\d+|custom)$/i.test(singleEnMatch[1].trim())) {
+            pendingEn = singleEnMatch[1].trim();
+          } else if (singleKoMatch && pendingEn) {
+            pushPair(pendingEn, singleKoMatch[1].trim());
+            pendingEn = "";
+          }
+        }
+
+        return results;
+      }
+
+      function renderDraftTable() {
+        const tbody = $("ocrDraftBody");
+        tbody.innerHTML = "";
+        state.ocrDrafts.forEach((row, idx) => {
+          const tr = document.createElement("tr");
+          tr.innerHTML = `
+            <td><input data-i="${idx}" data-f="day" value="${row.day || "CUSTOM"}" /></td>
+            <td><input data-i="${idx}" data-f="en" value="${row.en || ""}" /></td>
+            <td><input data-i="${idx}" data-f="ko" value="${row.ko || ""}" /></td>
+            <td><button class="btn btn-danger" type="button" data-del-draft="${idx}">삭제</button></td>
+          `;
+          tbody.appendChild(tr);
+        });
+      }
+
+      async function runOcr() {
+        if (!state.photoFiles.length) {
+          $("ocrStatus").textContent = "먼저 사진을 1~5장 선택해 주세요.";
+          $("ocrStatus").className = "feedback warn";
+          return;
+        }
+        if (!window.Tesseract) {
+          $("ocrStatus").textContent = "OCR 라이브러리를 불러오지 못했습니다. 아래 표에서 직접 입력해 주세요.";
+          $("ocrStatus").className = "feedback warn";
+          return;
+        }
+        $("ocrStatus").textContent = "OCR 인식 중...";
+        $("ocrStatus").className = "feedback";
+        const extracted = [];
+
+        for (let i = 0; i < state.photoFiles.length; i++) {
+          const file = state.photoFiles[i];
+          $("ocrStatus").textContent = `사진 ${i + 1}/${state.photoFiles.length} 인식 중...`;
+          try {
+            let res = await window.Tesseract.recognize(file, "eng+kor");
+            let parsed = parseWordsFromOcrText(res?.data?.text || "");
+
+            if (!parsed.length) {
+              const enhancedCanvas = await loadImageToCanvas(file, 1800, true);
+              res = await window.Tesseract.recognize(enhancedCanvas, "eng+kor");
+              parsed = parseWordsFromOcrText(res?.data?.text || "");
+            }
+            extracted.push(...parsed);
+          } catch (err) {
+            console.error(err);
+          }
+        }
+        state.ocrDrafts = extracted.length ? extracted : [{ id: `ocr_${Date.now()}`, day: "CUSTOM", en: "", ko: "" }];
+        renderDraftTable();
+        $("ocrStatus").textContent = extracted.length
+          ? `${extracted.length}개 후보 단어를 추출했습니다. 검토 후 저장하세요.`
+          : "자동 추출된 단어가 0개입니다. 사진을 크롭해 다시 시도하거나 아래에서 직접 입력하세요.";
+        $("ocrStatus").className = extracted.length ? "feedback ok" : "feedback warn";
+      }
+
+      function saveOcrDrafts(mode) {
+        const clean = state.ocrDrafts
+          .map((r, i) => ({
+            id: r.id || `w_${Date.now()}_${i}`,
+            day: (r.day || "CUSTOM").trim() || "CUSTOM",
+            en: (r.en || "").trim(),
+            ko: (r.ko || "").trim()
+          }))
+          .filter((r) => r.en && r.ko);
+
+        if (!clean.length) {
+          $("ocrStatus").textContent = "저장할 영어-한국어 단어가 없습니다.";
+          $("ocrStatus").className = "feedback warn";
+          return;
+        }
+        state.words = mode === "replace" ? clean : [...state.words, ...clean];
+        safeWriteJson(userWordsKey(state.currentUser), state.words);
+        setModalOpen("ocrModal", false);
+        buildQueue();
+      }
+
+      function renderManageTable() {
+        const tbody = $("manageBody");
+        tbody.innerHTML = "";
+        state.words.forEach((w, idx) => {
+          const tr = document.createElement("tr");
+          tr.innerHTML = `
+            <td><input data-m-i="${idx}" data-m-f="day" value="${w.day}" /></td>
+            <td><input data-m-i="${idx}" data-m-f="en" value="${w.en}" /></td>
+            <td><input data-m-i="${idx}" data-m-f="ko" value="${w.ko}" /></td>
+            <td><button class="btn btn-danger" type="button" data-m-del="${idx}">삭제</button></td>
+          `;
+          tbody.appendChild(tr);
+        });
+      }
+
+      function downloadFile(filename, content, mime) {
+        const blob = new Blob([content], { type: mime });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement("a");
+        a.href = url;
+        a.download = filename;
+        a.click();
+        URL.revokeObjectURL(url);
+      }
+
+      function bindEvents() {
+        $("authSubmitBtn").addEventListener("click", handleAuthSubmit);
+        $("authPin").addEventListener("keydown", (e) => {
+          if (e.key === "Enter") handleAuthSubmit();
+        });
+        $("logoutBtn").addEventListener("click", logout);
+
+        $("openOcrBtn").addEventListener("click", () => {
+          renderDraftTable();
+          setModalOpen("ocrModal", true);
+        });
+        $("openManageBtn").addEventListener("click", () => {
+          renderManageTable();
+          setModalOpen("manageModal", true);
+        });
+
+        document.addEventListener("click", (e) => {
+          const closeId = e.target?.dataset?.closeModal;
+          if (closeId) setModalOpen(closeId, false);
+          if (e.target?.classList?.contains("modal")) {
+            setModalOpen(e.target.id, false);
+          }
+        });
+
+        document.addEventListener("keydown", (e) => {
+          if (e.key === "Escape") {
+            setModalOpen("ocrModal", false);
+            setModalOpen("manageModal", false);
+            return;
+          }
+          if (!mainAppIsUnlocked()) return;
+          const tag = document.activeElement?.tagName;
+          if (tag === "INPUT" || tag === "TEXTAREA") {
+            if (e.key === "Enter" && document.activeElement.id === "answerInput") {
+              e.preventDefault();
+              checkAnswer();
+            }
+            return;
+          }
+          if (e.key.toLowerCase() === "r") {
+            state.isFlipped = !state.isFlipped;
+            renderStudy();
+          } else if (e.key === " " || (e.ctrlKey && e.key === "Enter")) {
+            e.preventDefault();
+            goNextCard();
+          }
+        });
+
+        document.querySelectorAll(".chip[data-day]").forEach((btn) => {
+          btn.addEventListener("click", () => {
+            document.querySelectorAll(".chip[data-day]").forEach((b) => b.classList.remove("active"));
+            btn.classList.add("active");
+            state.dayFilter = btn.dataset.day;
+            buildQueue();
+          });
+        });
+
+        $("resetSessionBtn").addEventListener("click", buildQueue);
+        $("checkBtn").addEventListener("click", checkAnswer);
+        $("unknownBtn").addEventListener("click", markUnknownAndFlip);
+        $("flipBtn").addEventListener("click", () => {
+          state.isFlipped = !state.isFlipped;
+          renderStudy();
+        });
+        $("card3d").addEventListener("click", () => {
+          state.isFlipped = !state.isFlipped;
+          renderStudy();
+        });
+        $("nextBtn").addEventListener("click", goNextCard);
+
+        $("photoInput").addEventListener("change", async (e) => {
+          const files = Array.from(e.target.files || []);
+          if (files.length > MAX_PHOTOS) {
+            $("ocrStatus").textContent = `최대 ${MAX_PHOTOS}장까지만 선택할 수 있습니다. 앞 ${MAX_PHOTOS}장만 반영합니다.`;
+            $("ocrStatus").className = "feedback warn";
+          }
+          state.photoFiles = files.slice(0, MAX_PHOTOS);
+          await renderPhotoPreviews();
+        });
+
+        $("runOcrBtn").addEventListener("click", runOcr);
+        $("addDraftRowBtn").addEventListener("click", () => {
+          state.ocrDrafts.push({ id: `d_${Date.now()}`, day: "CUSTOM", en: "", ko: "" });
+          renderDraftTable();
+        });
+        $("ocrDraftBody").addEventListener("input", (e) => {
+          const i = Number(e.target.dataset.i);
+          const f = e.target.dataset.f;
+          if (!Number.isNaN(i) && f && state.ocrDrafts[i]) state.ocrDrafts[i][f] = e.target.value;
+        });
+        $("ocrDraftBody").addEventListener("click", (e) => {
+          const del = e.target.dataset.delDraft;
+          if (del !== undefined) {
+            state.ocrDrafts.splice(Number(del), 1);
+            renderDraftTable();
+          }
+        });
+        $("saveOcrAppendBtn").addEventListener("click", () => saveOcrDrafts("append"));
+        $("saveOcrReplaceBtn").addEventListener("click", () => saveOcrDrafts("replace"));
+
+        $("addWordRowBtn").addEventListener("click", () => {
+          state.words.push({ id: `w_${Date.now()}`, day: "CUSTOM", en: "", ko: "" });
+          renderManageTable();
+        });
+        $("manageBody").addEventListener("input", (e) => {
+          const i = Number(e.target.dataset.mI);
+          const f = e.target.dataset.mF;
+          if (!Number.isNaN(i) && f && state.words[i]) state.words[i][f] = e.target.value;
+        });
+        $("manageBody").addEventListener("click", (e) => {
+          const del = e.target.dataset.mDel;
+          if (del !== undefined) {
+            state.words.splice(Number(del), 1);
+            renderManageTable();
+          }
+        });
+        $("saveManageBtn").addEventListener("click", () => {
+          state.words = state.words.filter((w) => w.en.trim() && w.ko.trim());
+          safeWriteJson(userWordsKey(state.currentUser), state.words);
+          setModalOpen("manageModal", false);
+          buildQueue();
+        });
+        $("restoreDefaultBtn").addEventListener("click", () => {
+          if (state.currentUser !== "예령") return;
+          state.words = YERYEONG_112_SEED.map((w) => ({ ...w }));
+          safeWriteJson(userWordsKey(state.currentUser), state.words);
+          renderManageTable();
+          buildQueue();
+        });
+
+        $("exportJsonBtn").addEventListener("click", () => {
+          downloadFile("단어_암기_플래시카드.json", JSON.stringify(state.words, null, 2), "application/json");
+        });
+        $("exportCsvBtn").addEventListener("click", () => {
+          const rows = ["day,en,ko", ...state.words.map((w) => `"${w.day}","${w.en.replace(/"/g, '""')}","${w.ko.replace(/"/g, '""')}"`)];
+          downloadFile("단어_암기_플래시카드.csv", rows.join("\n"), "text/csv;charset=utf-8");
+        });
+        $("importJsonInput").addEventListener("change", async (e) => {
+          const file = e.target.files?.[0];
+          if (!file) return;
+          try {
+            const parsed = JSON.parse(await file.text());
+            if (Array.isArray(parsed)) {
+              state.words = parsed.filter((w) => w && w.en && w.ko).map((w, i) => ({
+                id: w.id || `imp_${Date.now()}_${i}`,
+                day: String(w.day || "CUSTOM"),
+                en: String(w.en),
+                ko: String(w.ko)
+              }));
+              safeWriteJson(userWordsKey(state.currentUser), state.words);
+              renderManageTable();
+              buildQueue();
+            }
+          } catch {}
+        });
+      }
+
+      function mainAppIsUnlocked() {
+        return Boolean(state.currentUser) && $("authGate").classList.contains("is-hidden");
+      }
+
+      document.addEventListener("DOMContentLoaded", () => {
+        bindEvents();
+        const savedUser = safeReadJson(STORAGE_SESSION, null);
+        const users = safeReadJson(STORAGE_USERS, {});
+        if (savedUser && users[savedUser]) {
+          state.currentUser = savedUser;
+          state.words = safeReadJson(userWordsKey(savedUser), []);
+          lockApp(false);
+          buildQueue();
+        } else {
+          lockApp(true);
+        }
+      });
+    })();
+  </script>
+</body>
+</html>
